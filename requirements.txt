@@ -1,0 +1,13 @@
+numpy
+pandas
+scipy
+scikit-learn
+hmmlearn
+ruptures
+matplotlib
+seaborn
+statsmodels
+pandas-datareader
+streamlit
+jupyter
+pytest
