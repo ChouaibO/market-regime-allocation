@@ -54,23 +54,50 @@ source .venv/Scripts/activate
 pip install -r requirements.txt
 ```
 
-## Exécution du pipeline GMM
+## Exécution du pipeline complet
 
 À lancer depuis la racine du projet, dans cet ordre :
 
 ```bash
-python src/data/download.py          # données brutes (une fois)
-python src/data/preprocessing.py     # fusion Fama-French + FRED -> market_dataset_daily.csv
-python src/data/build_datasets.py    # variantes du dataset (dont market_dataset_macro.csv)
-python src/data/splitting.py         # découpage chronologique train / validation / test
-python src/data/prepare_gmm.py       # variables + normalisation (scaler ajusté sur train)
-python src/models/gmm_model.py       # GMM à 2, 3, 4 composantes, choix par BIC
-python src/models/analyze_gmm.py     # interprétation des régimes
+# 1. Données et préparation (une fois)
+python src/data/download.py           # téléchargement des données brutes
+python src/data/preprocessing.py      # fusion Fama-French + FRED -> market_dataset_daily.csv
+python src/data/build_datasets.py     # variantes du dataset (dont market_dataset_macro.csv)
+python src/data/splitting.py          # découpage chronologique train / validation / test
+python src/data/prepare_gmm.py        # variables + normalisation (scaler ajusté sur train)
+
+# 2. Détection de régimes sur données réelles (2 à 4 états)
+python src/models/gmm_model.py        # GMM (2, 3, 4 composantes), choix par BIC
+python src/models/hmm_real.py         # HMM (2, 3, 4 états), BIC + filtrage walk-forward
+python src/models/clustering_real.py  # Baselines : seuil de volatilité et K-means fenêtres glissantes
+python src/models/pelt_model.py       # Détection causale de ruptures (PELT, ruptures)
+
+# 3. Interprétation des régimes et cohérence avec les crises
+python src/models/analyze_gmm.py      # analyse détaillée du meilleur GMM
+python src/models/interpret_regimes.py  # profils, corrélations, crises et graphiques -> reports/regimes/
+
+# 4. Backtest causal comparé au 60/40 statique
+python src/backtest/run_backtest.py --split validation
+python src/backtest/run_backtest.py --split test
+
+# 5. Tests unitaires du backtest (anti-fuite, arithmétique, métriques)
+pytest tests/test_backtest.py -v
 ```
 
-Variables du GMM : `Mkt-RF`, `SMB`, `HML`, `Yield_Slope` et `Vol_21d` (écart-type glissant de `Mkt-RF` sur 21 jours, calculé avec le passé uniquement). Le niveau du taux `DGS10` est volontairement exclu : c'est une tendance de long terme qui ferait détecter des « ères de taux » plutôt que des régimes de stress.
+Variables utilisées : `Mkt-RF`, `SMB`, `HML`, `Yield_Slope` et `Vol_21d` (écart-type glissant de `Mkt-RF` sur 21 jours, calculé avec le passé uniquement). Le niveau du taux `DGS10` est volontairement exclu : c'est une tendance de long terme qui ferait détecter des « ères de taux » plutôt que des régimes de stress.
 
-Format commun des sorties de régimes (`models/gmm/*_regimes_gmm_k.csv`) : colonne `regime`, **triée par volatilité croissante** (0 = régime le plus calme, k-1 = le plus volatil), et colonnes `proba_0`, `proba_1`, … (probabilités a posteriori, `predict_proba`).
+Format commun des sorties de régimes (`models/<famille>/*_regimes_<modele>.csv`) : colonne `regime`, **triée par volatilité croissante** (`0` = régime le plus calme, `k-1` = le plus volatil), et colonnes `proba_0`, `proba_1`, …
+
+## Stratégies d'allocation et backtest (`src/backtest/`)
+
+- **Règle anti-fuite** : les probabilités et régimes observés à la clôture de $t-1$ déterminent le poids en actions de la séance $t$ (`shift(1)`).
+- **Actifs** : actions (`Mkt-RF + RF`) et actif sans risque (`RF`), avec suivi exact du poids dérivé et frais de transaction (`cost_bps = 5.0` par défaut).
+- **Règles évaluées** :
+  - `Proba Fixe` : moyenne des poids par régime pondérée par les probabilités (`100 % / 50 % / 0 %` pour 3 états).
+  - `Dur Fixe` : poids du régime majoritaire (`argmax`).
+  - `MV Causal` : poids moyenne-variance par régime ré-estimés en fenêtre croissante sur le passé uniquement.
+- **Benchmarks** : portefeuille `60/40` statique (mensuel et quotidien) et `100 % Actions`.
+- **Sorties** : tableaux comparatifs (`reports/backtest/comparison_*.csv`) et courbes de richesse / drawdown (`reports/backtest/*.png`).
 
 ## Données synthétiques
 
@@ -82,4 +109,9 @@ from src.synthetic.simulate import simulate
 series, true_regimes = simulate(n=5000, seed=42)
 ```
 
-`src/models/synthetic_validation.py` utilise cette fonction pour évaluer le GMM avec l'ARI.
+Validation sur données synthétiques (ARI et précision après appariement optimal) :
+- `src/models/synthetic_validation.py` : évaluation du GMM.
+- `src/models/Hmm.py` : comparaison filtrage figé, filtrage walk-forward et lissage.
+- `src/models/Clustering.py` : seuil de volatilité et K-means sur fenêtres glissantes.
+- `src/models/pelt_model.py` : PELT causal sur fenêtre glissante arrière.
+
