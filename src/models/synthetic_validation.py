@@ -1,36 +1,30 @@
 
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
+# La simulation vit dans src/synthetic/simulate.py (réutilisable par les
+# autres modèles). Le dossier racine du projet est ajouté au chemin Python
+# pour que le script se lance depuis n'importe quel dossier.
+ROOT = Path(__file__).resolve().parents[2]
+
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.synthetic.simulate import (
+    N,
+    N_REGIMES,
+    TRANSITION_MATRIX as transition_matrix,
+    MEANS as means,
+    COVARIANCES as covariances,
+    simulate,
+)
+
 # ==================================================
-# 1. PARAMETRES DE LA SIMULATION
+# 1. SIMULATION (paramètres : src/synthetic/simulate.py)
 # ==================================================
-
-np.random.seed(42)
-
-N = 5000
-N_REGIMES = 3
-
-# Probabilités de transition entre les régimes
-transition_matrix = np.array([
-    [0.96, 0.03, 0.01],
-    [0.03, 0.94, 0.03],
-    [0.02, 0.08, 0.90]
-])
-
-# Moyennes des trois régimes
-means = np.array([
-    [0.001, 0.0005],   # Régime 0 : marché calme
-    [-0.002, 0.001],   # Régime 1 : marché défavorable
-    [-0.005, -0.003]   # Régime 2 : marché très volatil
-])
-
-# Matrices de covariance
-covariances = np.array([
-    [[0.005**2, 0], [0, 0.004**2]],
-    [[0.015**2, 0], [0, 0.010**2]],
-    [[0.035**2, 0], [0, 0.025**2]]
-])
 
 print("Paramètres de simulation définis.")
 print("Nombre d'observations :", N)
@@ -38,44 +32,14 @@ print("Nombre de régimes :", N_REGIMES)
 print("Matrice de transition :")
 print(transition_matrix)
 
-
-# ==================================================
-# 2. GENERATION DE LA SEQUENCE DES REGIMES
-# ==================================================
-
-# Chaque observation possède un véritable régime caché
-hidden_states = np.zeros(N, dtype=int)
-
-# Régime initial
-hidden_states[0] = 0
-
-# Génération des transitions de Markov
-for t in range(1, N):
-    current_state = hidden_states[t - 1]
-
-    hidden_states[t] = np.random.choice(
-        N_REGIMES,
-        p=transition_matrix[current_state]
-    )
-
-# ==================================================
-# 3. GENERATION DES OBSERVATIONS
-# ==================================================
-
-observations = np.zeros((N, 2))
-
-for t in range(N):
-    state = hidden_states[t]
-
-    observations[t] = np.random.multivariate_normal(
-        mean=means[state],
-        cov=covariances[state]
-    )
-
-# Création du DataFrame
-synthetic_df = pd.DataFrame(
-    observations,
-    columns=["Market_Return", "Volatility_Factor"]
+# Série simulée et vrais régimes cachés (utilisés uniquement
+# pour l'évaluation)
+synthetic_df, hidden_states = simulate(
+    n=N,
+    transition_matrix=transition_matrix,
+    means=means,
+    covariances=covariances,
+    seed=42
 )
 
 synthetic_df["True_Regime"] = hidden_states
@@ -571,9 +535,9 @@ print(
 )
 
 print("\n========== COMPARAISON ==========")
-print("ARI expérience initiale :", 0.2665)
+print("ARI expérience initiale :", round(ari, 4))
 print("ARI expérience 2 :", round(ari_exp2, 4))
-print("Variation :", round(ari_exp2 - 0.2665, 4))
+print("Variation :", round(ari_exp2 - ari, 4))
 
 
 # ==================================================
