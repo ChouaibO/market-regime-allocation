@@ -10,13 +10,19 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data" / "processed" / "gmm"
 MODEL_DIR = ROOT / "models" / "gmm"
 
+# Doit rester identique à FEATURES de src/data/prepare_gmm.py
+# ("DGS10" retiré, volatilité glissante sur 21 jours ajoutée)
 FEATURES = [
     "Mkt-RF",
     "SMB",
     "HML",
-    "DGS10",
-    "Yield_Slope"
+    "Yield_Slope",
+    "Vol_21d"
 ]
+
+# Nombre de composantes du meilleur modèle selon le BIC (gmm_model.py)
+comparison = pd.read_csv(MODEL_DIR / "gmm_comparison.csv")
+K = int(comparison.sort_values("BIC_train").iloc[0]["n_components"])
 
 # Chargement des données
 train = pd.read_csv(
@@ -31,10 +37,12 @@ validation = pd.read_csv(
     parse_dates=True
 )
 
-# Chargement du modèle GMM à 4 composantes
+# Chargement du meilleur modèle GMM (régimes triés par volatilité croissante)
 gmm = joblib.load(
-    MODEL_DIR / "gmm_4_components.joblib"
+    MODEL_DIR / f"gmm_{K}_components.joblib"
 )
+
+print(f"Modèle analysé : GMM à {K} composantes")
 
 # Chargement du scaler
 scaler = joblib.load(
@@ -57,7 +65,7 @@ means_original = scaler.inverse_transform(gmm.means_)
 means_df = pd.DataFrame(
     means_original,
     columns=FEATURES,
-    index=[f"Regime {i}" for i in range(4)]
+    index=[f"Regime {i}" for i in range(K)]
 )
 
 print("\n========== MOYENNES DES REGIMES ==========")
@@ -136,36 +144,54 @@ validation_yearly = pd.crosstab(
 print(validation_yearly)
 
 # ==================================================
-# 5. DATE DE L'OBSERVATION DU REGIME 1 EN VALIDATION
+# 5. ANALYSE DES REGIMES RARES EN VALIDATION
 # ==================================================
 
-print("\n========== OBSERVATIONS DU REGIME 1 ==========")
+print("\n========== ANALYSE DES REGIMES RARES ==========")
 
-regime_1_dates = validation.index[
-    validation_labels == 1
-]
+regime_counts = (
+    pd.Series(validation_labels)
+    .value_counts()
+    .reindex(range(K), fill_value=0)
+)
 
-print("Nombre d'observations :", len(regime_1_dates))
+print("Nombre d'observations par régime :")
+print(regime_counts)
 
-if len(regime_1_dates) > 0:
+absent_regimes = regime_counts[regime_counts == 0].index.tolist()
+
+if absent_regimes:
+    print("\nRégimes absents de la validation :", absent_regimes)
+
+present_regimes = regime_counts[regime_counts > 0]
+
+if not present_regimes.empty:
+    rare_regime = int(present_regimes.idxmin())
+
+    print(f"\nRégime le moins fréquent : {rare_regime}")
+
+    rare_regime_dates = validation.index[
+        validation_labels == rare_regime
+    ]
+
+    print("Nombre d'observations :", len(rare_regime_dates))
     print("Dates :")
-    print(regime_1_dates)
-
-print("\nAnalyse terminée.")
-
+    print(rare_regime_dates)
 # ==================================================
 # 6. ANALYSE DE LA VOLATILITE DES REGIMES
 # ==================================================
 
-# Recharger les données dans leurs unités originales
+# Recharger les variables dans leurs unités originales (écrites par
+# prepare_gmm.py, avec la volatilité glissante et les mêmes dates que
+# train_scaled.csv / validation_scaled.csv)
 train_original = pd.read_csv(
-    ROOT / "data" / "processed" / "splits" / "train_raw.csv",
+    DATA_DIR / "train_features.csv",
     index_col=0,
     parse_dates=True
 )
 
 validation_original = pd.read_csv(
-    ROOT / "data" / "processed" / "splits" / "validation_raw.csv",
+    DATA_DIR / "validation_features.csv",
     index_col=0,
     parse_dates=True
 )
@@ -207,7 +233,7 @@ print(volatility.sort_values(ascending=False).round(6))
 
 print("\n========== DISPERSION THEORIQUE DES COMPOSANTES ==========")
 
-for i in range(gmm.n_components):
+for i in range(K):
 
     covariance = gmm.covariances_[i]
 

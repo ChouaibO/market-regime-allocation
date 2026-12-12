@@ -13,13 +13,21 @@ OUTPUT_DIR = ROOT / "data" / "processed" / "gmm"
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Variables retenues pour le premier modèle GMM
+# Fenêtre (en jours de bourse) de la volatilité glissante
+VOL_WINDOW = 21
+VOL_FEATURE = f"Vol_{VOL_WINDOW}d"
+
+# Variables retenues pour le modèle GMM.
+# "DGS10" est volontairement exclu : le niveau des taux est une tendance
+# de long terme (15 % -> 2 %), il ferait détecter des "ères de taux" et non
+# des régimes de stress. Il est remplacé par la volatilité glissante de Mkt-RF.
+# Cette liste doit rester identique à celle de src/models/analyze_gmm.py.
 FEATURES = [
     "Mkt-RF",
     "SMB",
     "HML",
-    "DGS10",
-    "Yield_Slope"
+    "Yield_Slope",
+    VOL_FEATURE
 ]
 
 # Chargement des trois ensembles bruts
@@ -41,10 +49,33 @@ test = pd.read_csv(
     parse_dates=True
 )
 
+# Volatilité glissante de Mkt-RF, calculée avec le passé uniquement.
+# L'écart-type à la date t utilise les rendements de t-20 à t (fenêtre
+# arrière, aucune observation future). Le calcul est fait sur la série
+# chronologique complète pour que la validation et le test disposent de
+# leur historique dès leur premier jour, sans fuite d'information :
+# la valeur à la date t ne dépend jamais de t+1 ou après.
+full = pd.concat([train, validation, test]).sort_index()
+
+if full.index.duplicated().any():
+    raise ValueError("Dates dupliquées entre les ensembles")
+
+volatility = full["Mkt-RF"].rolling(window=VOL_WINDOW).std()
+
+train[VOL_FEATURE] = volatility.reindex(train.index)
+validation[VOL_FEATURE] = volatility.reindex(validation.index)
+test[VOL_FEATURE] = volatility.reindex(test.index)
+
 # Sélection des variables
 X_train = train[FEATURES].copy()
 X_validation = validation[FEATURES].copy()
 X_test = test[FEATURES].copy()
+
+# Les VOL_WINDOW - 1 premiers jours du train n'ont pas assez d'historique
+n_warmup = len(X_train)
+X_train = X_train.dropna()
+n_warmup -= len(X_train)
+print(f"Jours de chauffe retirés du train (volatilité) : {n_warmup}")
 
 # Vérification des valeurs manquantes
 for name, data in [
@@ -76,6 +107,12 @@ X_test_scaled = pd.DataFrame(
     index=X_test.index,
     columns=FEATURES
 )
+
+# Sauvegarde des variables dans leurs unités originales
+# (utilisées par analyze_gmm.py pour interpréter les régimes)
+X_train.to_csv(OUTPUT_DIR / "train_features.csv")
+X_validation.to_csv(OUTPUT_DIR / "validation_features.csv")
+X_test.to_csv(OUTPUT_DIR / "test_features.csv")
 
 # Sauvegarde des données normalisées
 X_train_scaled.to_csv(OUTPUT_DIR / "train_scaled.csv")
