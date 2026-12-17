@@ -50,6 +50,8 @@ def run_backtest(
         Le rendement total des actions est `Mkt-RF + RF` et celui du sans-risque est `RF`.
     target_weights_at_close : Series indexée par date donnant le poids cible en actions
         décidé à la clôture de la date t (appliqué à la séance t+1 via `shift(1)`).
+        Une valeur manquante signifie « pas de nouvelle décision » : la position
+        dérivée est conservée, sans transaction.
     cost_bps : coût proportionnel de transaction par unité de turnover, en points de base
         (ex. 5.0 bps = 0.05 % = 0.0005 par dollar échangé).
     rebalance_threshold : seuil minimal |w_cible - w_dérivé| pour déclencher un
@@ -72,10 +74,16 @@ def run_backtest(
     )
 
     # Anti-fuite : la décision à la clôture de t-1 s'applique au rendement de t.
-    w_shifted = w_decision.shift(1).dropna()
-    df = df.loc[w_shifted.index]
-    if df.empty:
+    # Le backtest couvre la période entre la première et la dernière décision
+    # disponibles. Une date sans décision à l'intérieur de cette période n'est
+    # pas retirée (son rendement compte) : la position dérivée est conservée.
+    w_shifted = w_decision.shift(1)
+    first_valid = w_shifted.first_valid_index()
+    last_valid = w_shifted.last_valid_index()
+    if first_valid is None:
         raise ValueError("Aucune date commune après décalage causal shift(1).")
+    w_shifted = w_shifted.loc[first_valid:last_valid]
+    df = df.loc[first_valid:last_valid]
 
     r_rf = df["RF"].to_numpy(dtype=float)
     r_eq = (df["Mkt-RF"] + df["RF"]).to_numpy(dtype=float)
@@ -105,7 +113,13 @@ def run_backtest(
         w_drift_arr[t] = w_prev_drift
         allow_rebal = (rebalance_freq == "daily") or is_month_start[t]
 
-        if allow_rebal and abs(w_target[t] - w_prev_drift) > rebalance_threshold:
+        has_decision = not np.isnan(w_target[t])
+
+        if (
+            has_decision
+            and allow_rebal
+            and abs(w_target[t] - w_prev_drift) > rebalance_threshold
+        ):
             w_t = float(w_target[t])
         else:
             w_t = w_prev_drift

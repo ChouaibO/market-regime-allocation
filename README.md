@@ -80,8 +80,9 @@ python src/models/interpret_regimes.py  # profils, corrélations, crises et grap
 python src/backtest/run_backtest.py --split validation
 python src/backtest/run_backtest.py --split test
 
-# 5. Tests unitaires du backtest (anti-fuite, arithmétique, métriques)
-pytest tests/test_backtest.py -v
+# 5. Tests unitaires (backtest : anti-fuite, arithmétique, métriques ;
+#    simulation des données synthétiques)
+pytest tests -v
 ```
 
 Variables utilisées : `Mkt-RF`, `SMB`, `HML`, `Yield_Slope` et `Vol_21d` (écart-type glissant de `Mkt-RF` sur 21 jours, calculé avec le passé uniquement). Le niveau du taux `DGS10` est volontairement exclu : c'est une tendance de long terme qui ferait détecter des « ères de taux » plutôt que des régimes de stress.

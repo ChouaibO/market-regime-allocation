@@ -8,9 +8,13 @@ TRADING_DAYS_PER_YEAR = 252
 
 
 def compute_drawdown(returns: pd.Series) -> pd.Series:
-    """Calcule la série de drawdown relatif à partir des rendements quotidiens."""
+    """Calcule la série de drawdown relatif à partir des rendements quotidiens.
+
+    Le capital initial (base 1.0) compte comme premier plus haut : une perte
+    dès le premier jour est bien un drawdown.
+    """
     wealth = (1.0 + returns.astype(float)).cumprod()
-    running_max = wealth.cummax()
+    running_max = wealth.cummax().clip(lower=1.0)
     drawdown = wealth / running_max - 1.0
     drawdown.name = "drawdown"
     return drawdown

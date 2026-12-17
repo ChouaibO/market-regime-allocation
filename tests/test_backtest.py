@@ -165,3 +165,41 @@ def test_metrics_drawdown_and_sharpe():
     m = compute_performance_metrics(r, rf=rf)
     assert np.isclose(m["max_drawdown"], -0.20)
     assert np.isclose(m["total_return"], 1.10 * 0.80 * 1.05 * 1.05 - 1.0)
+
+
+def test_drawdown_counts_loss_on_first_day():
+    """Le capital initial est le premier plus haut : une perte le 1er jour est un drawdown."""
+    dates = pd.bdate_range("2020-01-01", periods=3)
+    r = pd.Series([-0.10, 0.0, 0.05], index=dates)
+    dd = compute_drawdown(r)
+    assert np.allclose(dd.values, [-0.10, -0.10, 0.9 * 1.05 - 1.0])
+    m = compute_performance_metrics(r)
+    assert np.isclose(m["max_drawdown"], -0.10)
+    assert m["max_dd_duration_days"] == 3.0
+
+
+def test_missing_decision_keeps_position_and_return():
+    """Une décision manquante au milieu ne doit pas retirer le rendement du jour :
+    la position dérivée est conservée, sans transaction."""
+    dates = pd.bdate_range("2020-01-01", periods=6)
+    returns = pd.DataFrame({"Mkt-RF": [0.01] * 6, "RF": [0.0] * 6}, index=dates)
+    weights = pd.Series([0.5, 0.5, np.nan, 0.5, 0.5, 0.5], index=dates)
+
+    res = run_backtest(returns, weights, cost_bps=5.0)
+
+    # Toutes les dates après la première décision sont conservées
+    assert list(res.returns.index) == list(dates[1:])
+    # Le jour sans décision (dates[3]) : pas de transaction, poids dérivé conservé
+    assert res.turnover.loc[dates[3]] == 0.0
+    assert np.isclose(res.executed_weights.loc[dates[3]], res.drifted_weights.loc[dates[3]])
+    assert np.isclose(res.returns.loc[dates[3]], res.executed_weights.loc[dates[3]] * 0.01)
+
+
+def test_backtest_period_bounded_by_decisions():
+    """Sans décision avant/après, les dates de bord sont exclues (pas de position)."""
+    dates = pd.bdate_range("2020-01-01", periods=6)
+    returns = pd.DataFrame({"Mkt-RF": [0.01] * 6, "RF": [0.0] * 6}, index=dates)
+    weights = pd.Series([np.nan, 0.6, 0.6, 0.6, np.nan, np.nan], index=dates)
+
+    res = run_backtest(returns, weights, cost_bps=0.0)
+    assert list(res.returns.index) == list(dates[2:5])

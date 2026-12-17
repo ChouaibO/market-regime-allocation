@@ -71,10 +71,9 @@ print(
     ].agg(["mean", "std"]).round(5)
 )
 
-# Sauvegarde
-from pathlib import Path
-
-OUTPUT_DIR = Path("data/synthetic")
+# Sauvegarde (chemin absolu : même dossier quel que soit le dossier de
+# lancement, c'est celui que lit src/models/Common.py)
+OUTPUT_DIR = ROOT / "data" / "synthetic"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 synthetic_df.to_csv(
@@ -82,7 +81,7 @@ synthetic_df.to_csv(
     index=False
 )
 
-print("\nDataset sauvegardé dans data/synthetic/")
+print("\nDataset sauvegardé dans", OUTPUT_DIR)
 
 # ==================================================
 # 5. PREPARATION DES DONNEES POUR LE GMM

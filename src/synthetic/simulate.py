@@ -51,7 +51,7 @@ def validate_parameters(
     if not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n <= 0:
         raise ValueError("n doit être un entier strictement positif.")
 
-    if not isinstance(initial_state, (int, np.integer)):
+    if not isinstance(initial_state, (int, np.integer)) or isinstance(initial_state, bool):
         raise ValueError("initial_state doit être un entier.")
 
     if not isinstance(columns, (list, tuple)) or len(columns) == 0:
@@ -63,10 +63,11 @@ def validate_parameters(
     if not all(isinstance(col, str) and col.strip() for col in columns):
         raise ValueError("Chaque nom de colonne doit être une chaîne non vide.")
 
-    k = transition_matrix.shape[0]
-
-    if transition_matrix.ndim != 2 or transition_matrix.shape[1] != k:
+    # Vérifier la dimension avant de lire shape[0] (sinon IndexError sur un scalaire)
+    if transition_matrix.ndim != 2 or transition_matrix.shape[0] != transition_matrix.shape[1]:
         raise ValueError("transition_matrix doit être une matrice carrée.")
+
+    k = transition_matrix.shape[0]
 
     if k == 0:
         raise ValueError("Il faut au moins un régime.")
