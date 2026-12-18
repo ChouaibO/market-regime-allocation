@@ -1,6 +1,12 @@
 """Interprétation complète des régimes détectés :
   - Statistiques par régime (rendement moyen annualisé, volatilité, Sharpe,
-    pente des taux moyenne, durée moyenne des épisodes).
+    pente des taux moyenne, durée moyenne des épisodes). Elles sont calculées
+    avec le régime connu à la clôture de t-1 et les données de t, comme dans
+    le backtest : avec le régime du même jour, le rendement par régime serait
+    mécanique (un jour de forte baisse est classé « crise » à cause de cette
+    baisse).
+  - Vérification de l'ordre : la volatilité réalisée croît-elle avec le
+    numéro de régime ?
   - Matrices de corrélations intra-régime.
   - Cohérence avec les crises historiques connues (2008, 2011, 2015-2016,
     T4 2018, COVID-19 2020, marché baissier 2022).
@@ -13,7 +19,6 @@ Usage :
 import sys
 from pathlib import Path
 
-import joblib
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -23,66 +28,51 @@ import pandas as pd
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from src.evaluation.crisis import CRISIS_WINDOWS
 from src.models.Common import ROOT, regime_durations
 
 DATA_DIR = ROOT / "data" / "processed" / "gmm"
 MODELS_DIR = ROOT / "models"
 REPORT_DIR = ROOT / "reports" / "regimes"
 
-FEATURES = ["Mkt-RF", "SMB", "HML", "Yield_Slope", "Vol_21d"]
-
-CRISIS_WINDOWS = {
-    "train": [
-        ("2008 GFC (sept.-déc.)", "2008-09-01", "2008-12-31"),
-        ("2011 Dette/US (août-oct.)", "2011-08-01", "2011-10-31"),
-    ],
-    "validation": [
-        ("2015-2016 Selloff", "2015-08-15", "2016-02-15"),
-        ("T4 2018 Selloff", "2018-10-01", "2018-12-31"),
-    ],
-    "test": [
-        ("2020 COVID Crash", "2020-02-20", "2020-04-30"),
-        ("2022 Marché baissier", "2022-01-01", "2022-12-31"),
-    ],
-}
+FEATURES = ["Mkt-RF", "SMB", "HML", "Yield_Slope", "Vol_21d", "Slope_Chg_21d"]
+SPLITS = ("train", "validation", "test")
 
 
-def load_model_regimes(split: str) -> dict[str, pd.DataFrame]:
-    """Charge toutes les sorties de régimes disponibles pour `split`."""
+
+def load_all_regimes() -> dict[str, pd.DataFrame]:
+    """Charge, pour chaque modèle, ses régimes de train, validation et test
+    concaténés dans l'ordre du temps (pour décaler d'un jour sans perdre le
+    premier jour de chaque ensemble)."""
     found: dict[str, pd.DataFrame] = {}
-    for family in ("gmm", "hmm", "clustering", "pelt"):
+    for family in ("gmm", "hmm", "clustering", "pelt", "anomaly"):
         folder = MODELS_DIR / family
         if not folder.exists():
             continue
-        for f in sorted(folder.glob(f"{split}_regimes_*.csv")):
-            tag = f.stem.replace(f"{split}_regimes_", "").upper()
-            found[tag] = pd.read_csv(f, index_col=0, parse_dates=True).sort_index()
-
-    if split == "test":
-        feat_scaled_path = DATA_DIR / "test_scaled.csv"
-        if feat_scaled_path.exists():
-            X_test = pd.read_csv(feat_scaled_path, index_col=0, parse_dates=True).sort_index()
-            for k in (2, 3, 4):
-                tag = f"GMM_{k}"
-                model_path = MODELS_DIR / "gmm" / f"gmm_{k}_components.joblib"
-                if tag not in found and model_path.exists():
-                    gmm = joblib.load(model_path)
-                    proba = gmm.predict_proba(X_test)
-                    df_out = pd.DataFrame({"regime": gmm.predict(X_test)}, index=X_test.index)
-                    for j in range(proba.shape[1]):
-                        df_out[f"proba_{j}"] = proba[:, j]
-                    found[tag] = df_out
+        tags = sorted({f.stem.split("_regimes_", 1)[1] for f in folder.glob("*_regimes_*.csv")})
+        for tag in tags:
+            frames = [
+                pd.read_csv(folder / f"{split}_regimes_{tag}.csv", index_col=0, parse_dates=True)
+                for split in SPLITS
+                if (folder / f"{split}_regimes_{tag}.csv").exists()
+            ]
+            reg = pd.concat(frames).sort_index()
+            found[tag.upper()] = reg[~reg.index.duplicated(keep="last")]
     return found
 
 
 def interpret_model_split(
     features_df: pd.DataFrame,
-    regimes_df: pd.DataFrame,
+    regime_prev: pd.Series,
     model_name: str,
     split_name: str,
 ) -> pd.DataFrame:
-    """Calcule rendement, volatilité, Sharpe, durées et corrélations par régime."""
-    aligned = features_df.join(regimes_df[["regime"]], how="inner").dropna()
+    """Rendement, volatilité, Sharpe, durées et corrélations par régime.
+
+    `regime_prev` est le régime connu à la clôture de t-1, aligné sur les
+    données de t : chaque statistique décrit le jour qui suit la détection.
+    """
+    aligned = features_df.join(regime_prev.rename("regime"), how="inner").dropna()
     durations = regime_durations(aligned["regime"])
     rows = []
     for reg, grp in aligned.groupby("regime"):
@@ -103,10 +93,27 @@ def interpret_model_split(
                 "excess_sharpe": round(sharpe_ex, 3) if np.isfinite(sharpe_ex) else np.nan,
                 "mean_yield_slope": round(float(grp["Yield_Slope"].mean()), 3),
                 "mean_vol21d_ann_pct": round(float(grp["Vol_21d"].mean() * np.sqrt(252.0) * 100.0), 2),
-                "corr_mkt_slope": round(float(grp["Mkt-RF"].corr(grp["Yield_Slope"])), 3),
+                "corr_mkt_slope_chg": round(float(grp["Mkt-RF"].corr(grp["Slope_Chg_21d"])), 3),
                 "corr_mkt_vol21d": round(float(grp["Mkt-RF"].corr(grp["Vol_21d"])), 3),
                 "corr_mkt_smb": round(float(grp["Mkt-RF"].corr(grp["SMB"])), 3),
                 "corr_mkt_hml": round(float(grp["Mkt-RF"].corr(grp["HML"])), 3),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def check_volatility_order(summary_df: pd.DataFrame) -> pd.DataFrame:
+    """Indique, par modèle et ensemble, si la volatilité réalisée du lendemain
+    croît strictement avec le numéro de régime (hypothèse des règles 100/50/0)."""
+    rows = []
+    for (model, split), grp in summary_df.groupby(["model", "split"], sort=False):
+        vols = grp.sort_values("regime")["ann_vol_pct"].to_numpy()
+        rows.append(
+            {
+                "model": model,
+                "split": split,
+                "vol_by_regime_pct": " < ".join(f"{v:.1f}" for v in vols),
+                "monotone": bool(np.all(np.diff(vols) > 0)),
             }
         )
     return pd.DataFrame(rows)
@@ -172,14 +179,14 @@ def plot_profiles(summary_df: pd.DataFrame, split: str, out_dir: Path) -> None:
     axes[0].set_xticks(idx)
     axes[0].set_xticklabels(x_labels, fontsize=7.5, rotation=30, ha="right")
     axes[0].set_ylabel("Mkt-RF annualisé (%)")
-    axes[0].set_title(f"Rendement excédentaire moyen par régime ({split.upper()})")
+    axes[0].set_title(f"Rendement excédentaire du lendemain par régime ({split.upper()})")
     axes[0].grid(True, axis="y", alpha=0.3)
 
     axes[1].bar(idx, vol_vals, color=colors, alpha=0.85)
     axes[1].set_xticks(idx)
     axes[1].set_xticklabels(x_labels, fontsize=7.5, rotation=30, ha="right")
     axes[1].set_ylabel("Volatilité annualisée (%)")
-    axes[1].set_title(f"Volatilité réalisée par régime ({split.upper()})")
+    axes[1].set_title(f"Volatilité du lendemain par régime ({split.upper()})")
     axes[1].grid(True, axis="y", alpha=0.3)
 
     fig.tight_layout()
@@ -237,7 +244,7 @@ def _df_to_markdown(df: pd.DataFrame) -> str:
 
 
 def write_markdown_report(
-    summary_df: pd.DataFrame, crisis_df: pd.DataFrame, out_dir: Path
+    summary_df: pd.DataFrame, crisis_df: pd.DataFrame, order_df: pd.DataFrame, out_dir: Path
 ) -> None:
     """Génère un rapport Markdown synthétique d'interprétation des régimes."""
     lines = [
@@ -245,8 +252,12 @@ def write_markdown_report(
         "",
         "Ce rapport synthétise les caractéristiques économiques (rendement moyen, volatilité,",
         "pente des taux, durée des épisodes et corrélations) des régimes détectés sans étiquettes",
-        "par chaque famille de modèles : **GMM**, **HMM** (filtrage walk-forward),",
+        "par chaque famille de modèles : **GMM** et **HMM** (ré-estimés en walk-forward),",
         "**Clustering** (seuil de volatilité et K-means sur fenêtres glissantes) et **PELT** (`ruptures`).",
+        "",
+        "Les profils utilisent le régime connu à la clôture de t-1 et les données de t (rendement,",
+        "volatilité, corrélations du lendemain de la détection), comme le backtest. Avec le régime du",
+        "même jour, le rendement par régime serait mécanique.",
         "",
     ]
 
@@ -259,7 +270,13 @@ def write_markdown_report(
         if path.exists():
             bic_blocks.append((name, pd.read_csv(path)))
     if bic_blocks:
-        lines.append("## 1. Sélection du nombre d'états (BIC sur TRAIN)")
+        lines.append("## 1. Nombre d'états : BIC (TRAIN) et log-vraisemblance (VALIDATION)")
+        lines.append("")
+        lines.append(
+            "Le BIC décroît jusqu'à k = 6 : il ne discrimine pas (observations dépendantes, "
+            "variables glissantes). La log-vraisemblance moyenne de la validation, hors "
+            "échantillon, sert de second critère. Les modèles produits restent à 2-4 états."
+        )
         lines.append("")
         for name, bdf in bic_blocks:
             lines.append(f"### {name}")
@@ -282,25 +299,37 @@ def write_markdown_report(
             "ann_vol_pct",
             "excess_sharpe",
             "mean_yield_slope",
-            "corr_mkt_slope",
+            "corr_mkt_slope_chg",
             "corr_mkt_vol21d",
         ]
         lines.append(_df_to_markdown(sub[cols]))
         lines.append("")
 
+    if not order_df.empty:
+        lines.append("## 3. Ordre des régimes : la volatilité croît-elle avec le numéro ?")
+        lines.append("")
+        lines.append(
+            "Les états sont triés à chaque estimation par volatilité réalisée sur le passé. "
+            "Hors échantillon, l'ordre n'est pas garanti : les règles 100/50/0 % le supposent, "
+            "la règle de ciblage de volatilité non."
+        )
+        lines.append("")
+        lines.append(_df_to_markdown(order_df[order_df["split"] != "train"]))
+        lines.append("")
+
     if not crisis_df.empty:
-        lines.append("## 3. Cohérence avec les crises historiques connues")
+        lines.append("## 4. Cohérence avec les crises historiques connues")
         lines.append("")
         lines.append(_df_to_markdown(crisis_df))
         lines.append("")
 
     lines.extend(
         [
-            "## 4. Lecture économique des régimes",
+            "## 5. Lecture économique des régimes",
             "",
             "- **Régime 0 (Calme)** : volatilité faible, rendement excédentaire positif et ratio rendement/risque élevé, durée moyenne généralement longue pour les modèles à persistance (HMM, K-means, PELT).",
             "- **Régime intermédiaire (Stress / Transition)** : volatilité modérée à élevée, rendement comprimé ou incertain, souvent associé aux phases d'ajustement macroéconomique ou de retournement.",
-            "- **Régime supérieur (`k-1`, Crise)** : forte volatilité réalisée, rendements moyens négatifs ou très bruités, corrélation négative marquée entre rendement du marché (`Mkt-RF`) et volatilité (`Vol_21d`).",
+            "- **Régime supérieur (`k-1`, Crise)** : forte volatilité réalisée le lendemain. Le rendement moyen y est très bruité et peut être positif (rebonds après les krachs) : c'est pourquoi une règle qui coupe les actions en crise coûte cher, alors qu'une règle qui réduit l'exposition en proportion de la volatilité attendue reste cohérente.",
         ]
     )
 
@@ -312,33 +341,41 @@ def main() -> None:
     all_rows = []
     crisis_rows = []
     feats_by_split: dict[str, pd.DataFrame] = {}
-    models_by_split: dict[str, dict[str, pd.DataFrame]] = {}
+    models_by_split: dict[str, dict[str, pd.DataFrame]] = {split: {} for split in SPLITS}
 
-    for split in ("train", "validation", "test"):
+    all_regimes = load_all_regimes()
+    if not all_regimes:
+        print("Aucun modèle trouvé à interpréter.")
+        return
+
+    for split in SPLITS:
         feats = pd.read_csv(
             DATA_DIR / f"{split}_features.csv", index_col=0, parse_dates=True
         )[FEATURES].sort_index()
         feats_by_split[split] = feats
-        models = load_model_regimes(split)
-        models_by_split[split] = models
 
-        for tag, reg_df in models.items():
-            summary = interpret_model_split(feats, reg_df, tag, split)
-            all_rows.append(summary)
-            crisis_rows.extend(evaluate_crises(reg_df, tag, split))
+        for tag, reg_all in all_regimes.items():
+            reg_split = reg_all.reindex(feats.index).dropna()
+            if reg_split.empty:
+                continue
+            models_by_split[split][tag] = reg_split
+            # Régime connu à la clôture de t-1, aligné sur les données de t
+            regime_prev = reg_all["regime"].shift(1).reindex(feats.index)
+
+            all_rows.append(interpret_model_split(feats, regime_prev, tag, split))
+            crisis_rows.extend(evaluate_crises(reg_split, tag, split))
 
             if split in ("validation", "test"):
-                aligned = feats.join(reg_df[["regime"]], how="inner").dropna()
+                aligned = feats.join(regime_prev.rename("regime"), how="inner").dropna()
                 for reg, grp in aligned.groupby("regime"):
                     corr = grp[FEATURES].corr().round(3)
                     corr.to_csv(REPORT_DIR / f"corr_{tag.lower()}_{split}_regime_{int(reg)}.csv")
 
-    if not all_rows:
-        print("Aucun modèle trouvé à interpréter.")
-        return
-
     summary_df = pd.concat(all_rows, ignore_index=True)
     summary_df.to_csv(REPORT_DIR / "regime_interpretation_summary.csv", index=False)
+
+    order_df = check_volatility_order(summary_df)
+    order_df.to_csv(REPORT_DIR / "regime_order_check.csv", index=False)
 
     crisis_df = pd.DataFrame(crisis_rows)
     if not crisis_df.empty:
@@ -346,12 +383,11 @@ def main() -> None:
 
     plot_profiles(summary_df, "validation", REPORT_DIR)
     plot_profiles(summary_df, "test", REPORT_DIR)
-    if "test" in models_by_split:
-        plot_timeline(feats_by_split["test"], models_by_split["test"], REPORT_DIR)
+    plot_timeline(feats_by_split["test"], models_by_split["test"], REPORT_DIR)
 
-    write_markdown_report(summary_df, crisis_df, REPORT_DIR)
+    write_markdown_report(summary_df, crisis_df, order_df, REPORT_DIR)
 
-    print("=== INTERPRÉTATION DES RÉGIMES (VALIDATION) ===")
+    print("=== INTERPRÉTATION DES RÉGIMES (VALIDATION, régime t-1 -> données t) ===")
     val_sub = summary_df[summary_df["split"] == "validation"]
     print(
         val_sub[
@@ -364,10 +400,12 @@ def main() -> None:
                 "ann_vol_pct",
                 "mean_yield_slope",
                 "corr_mkt_vol21d",
-                "corr_mkt_slope",
             ]
         ].to_string(index=False)
     )
+
+    print("\n=== ORDRE DES RÉGIMES (volatilité du lendemain croissante ?) ===")
+    print(order_df[order_df["split"] != "train"].to_string(index=False))
 
     if not crisis_df.empty:
         print("\n=== COHÉRENCE AVEC LES CRISES (VALIDATION & TEST) ===")

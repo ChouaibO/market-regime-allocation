@@ -25,6 +25,7 @@ from src.models.Common import (
     chronological_split,
     evaluate_detection,
     load_synthetic,
+    realized_vol_order,
     regime_durations,
     to_regime_frame,
     ROOT,
@@ -34,13 +35,16 @@ from src.models.Common import (
 # ------------------------------------------------------------------
 # Estimation
 # ------------------------------------------------------------------
-def fit_hmm(X, n_states, n_init=10, seed=42):
+def fit_hmm(X, n_states, n_init=10, seed=42, returns=None):
     """Ajuste un HMM gaussien (covariance complète) avec plusieurs
     initialisations (EM tombe facilement dans des optima locaux).
 
     Retourne (params, log_vraisemblance, modèle hmmlearn).
-    Les états sont triés par volatilité croissante (trace de la covariance)
-    pour éviter le « label switching » entre deux ré-estimations.
+    Les états sont triés par volatilité croissante pour que 0 = calme :
+      - si `returns` (rendements quotidiens alignés sur X) est fourni, par
+        volatilité réalisée du lendemain, pondérée par les probabilités
+        filtrées sur la fenêtre d'estimation (`realized_vol_order`) ;
+      - sinon par la trace de la covariance des variables normalisées.
     """
     best_model, best_ll = None, -np.inf
     for i in range(n_init):
@@ -63,7 +67,16 @@ def fit_hmm(X, n_states, n_init=10, seed=42):
     if best_model is None:
         raise RuntimeError("Aucune initialisation n'a convergé.")
 
-    order = np.argsort([np.trace(c) for c in best_model.covars_])
+    if returns is not None:
+        unsorted = {
+            "startprob": best_model.startprob_,
+            "transmat": best_model.transmat_,
+            "means": best_model.means_,
+            "covars": best_model.covars_,
+        }
+        order = realized_vol_order(forward_filter(X, unsorted), returns)
+    else:
+        order = np.argsort([np.trace(c) for c in best_model.covars_])
     params = {
         "startprob": best_model.startprob_[order],
         "transmat": best_model.transmat_[np.ix_(order, order)],
@@ -113,22 +126,34 @@ def forward_filter(X, params):
 # ------------------------------------------------------------------
 # Walk-forward : ré-estimation périodique avec le passé uniquement
 # ------------------------------------------------------------------
-def walk_forward_filter(X, n_states, initial_train, refit_every=63, n_init=5):
+def walk_forward_filter(X, n_states, initial_train, refit_every=63, n_init=5,
+                        returns=None, window=None):
     """Pour chaque bloc [t0, t1) :
-       1. normalisation + HMM estimés sur X[:t0] (passé strict)
-       2. filtrage de la série jusqu'à t1, on garde les probabilités de [t0, t1)
+       1. normalisation + HMM estimés sur le passé strict : X[:t0] (fenêtre
+          expansive, `window=None`) ou X[t0-window:t0] (fenêtre glissante) ;
+       2. filtrage depuis le début de cette fenêtre jusqu'à t1, on garde les
+          probabilités de [t0, t1).
     refit_every=63 jours ~ un trimestre.
+    `returns` (optionnel) : rendements quotidiens alignés sur X, pour trier
+    les états par volatilité réalisée à chaque ré-estimation.
     Retourne un tableau (n, k) ; NaN avant `initial_train`.
     """
     X = pd.DataFrame(X)
     n = len(X)
+    if returns is not None:
+        returns = np.asarray(returns, dtype=float)
     proba = np.full((n, n_states), np.nan)
     for t0 in range(initial_train, n, refit_every):
         t1 = min(t0 + refit_every, n)
-        scaler = StandardScaler().fit(X.iloc[:t0])
-        Z = scaler.transform(X.iloc[:t1])
-        params, _, _ = fit_hmm(Z[:t0], n_states, n_init=n_init)
-        proba[t0:t1] = forward_filter(Z, params)[t0:t1]
+        start = 0 if window is None else max(0, t0 - window)
+        scaler = StandardScaler().fit(X.iloc[start:t0])
+        Z = scaler.transform(X.iloc[start:t1])
+        fit_len = t0 - start
+        params, _, _ = fit_hmm(
+            Z[:fit_len], n_states, n_init=n_init,
+            returns=None if returns is None else returns[start:t0],
+        )
+        proba[t0:t1] = forward_filter(Z, params)[fit_len:]
     return proba
 
 
@@ -149,8 +174,9 @@ def main():
 
     print("=== BIC (train) ===")
     models = {}
+    ret_train = train["Market_Return"].to_numpy()
     for k in (2, 3, 4):
-        params, ll, model = fit_hmm(Z_train, k)
+        params, ll, model = fit_hmm(Z_train, k, returns=ret_train)
         models[k] = (params, model)
         bic = hmm_bic(ll, len(Z_train), k, len(features))
         print(f"k={k}  log-vraisemblance={ll:.1f}  BIC={bic:.1f}")
@@ -163,7 +189,9 @@ def main():
     p_static = forward_filter(Z_all, params)[n_train:]
 
     # b) filtrage walk-forward (ré-estimation trimestrielle)
-    p_wf = walk_forward_filter(df[features], k, initial_train=n_train)[n_train:]
+    p_wf = walk_forward_filter(
+        df[features], k, initial_train=n_train, returns=df["Market_Return"]
+    )[n_train:]
 
     # c) lissage : TRICHE, uniquement pour montrer l'écart
     p_smooth = model.predict_proba(Z_all)[:, params["order"]][n_train:]

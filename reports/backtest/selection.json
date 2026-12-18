@@ -1,0 +1,81 @@
+{
+  "strategy": "PELT_3 (Proba Fixe)",
+  "criterion": "Sharpe maximal sur la validation, parmi les stratégies des modèles retenus",
+  "candidate_models": [
+    "ANOMALY_2",
+    "GMM_3",
+    "HMM_2",
+    "KMEANS_2",
+    "PELT_3",
+    "VOLTHRESH_3"
+  ],
+  "fixed_weights": {
+    "GMM_2": [
+      1.0,
+      0.5
+    ],
+    "GMM_3": [
+      1.0,
+      0.8,
+      0.5
+    ],
+    "GMM_4": [
+      1.0,
+      1.0,
+      0.6,
+      0.3
+    ],
+    "HMM_2": [
+      1.0,
+      0.5
+    ],
+    "HMM_3": [
+      1.0,
+      0.8,
+      0.5
+    ],
+    "HMM_4": [
+      1.0,
+      1.0,
+      0.6,
+      0.3
+    ],
+    "KMEANS_2": [
+      1.0,
+      0.5
+    ],
+    "KMEANS_3": [
+      1.0,
+      1.0,
+      0.3
+    ],
+    "KMEANS_4": [
+      1.0,
+      0.8,
+      0.6,
+      0.3
+    ],
+    "VOLTHRESH_3": [
+      1.0,
+      0.8,
+      0.5
+    ],
+    "PELT_3": [
+      1.0,
+      1.0,
+      0.3
+    ],
+    "ANOMALY_2": [
+      1.0,
+      0.5
+    ]
+  },
+  "n_candidates": 24,
+  "validation_period": [
+    "2013-04-05",
+    "2020-01-14"
+  ],
+  "validation_sharpe": 0.9916,
+  "validation_sharpe_diff_vs_60_40": -0.001,
+  "frozen_on": "2026-12-18"
+}

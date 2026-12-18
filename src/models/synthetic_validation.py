@@ -819,11 +819,8 @@ P_high = np.array([
     [0.008, 0.985, 0.007],
     [0.002, 0.008, 0.990]
 ])
-P_initial = np.array([
-    [0.96, 0.03, 0.01],
-    [0.03, 0.94, 0.03],
-    [0.02, 0.08, 0.90]
-])
+# Persistance de référence : celle de la simulation principale
+P_initial = np.array(transition_matrix, copy=True)
 P_low = np.array([
     [0.70, 0.20, 0.10],
     [0.20, 0.60, 0.20],

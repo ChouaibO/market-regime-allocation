@@ -1,0 +1,12 @@
+{
+  "log_epsilon": -6.608,
+  "chosen_on": "validation (F1 maximal face aux fenêtres de crise)",
+  "validation_f1": 0.3728,
+  "features": [
+    "Mkt-RF",
+    "SMB",
+    "HML",
+    "Vol_21d",
+    "Slope_Chg_21d"
+  ]
+}

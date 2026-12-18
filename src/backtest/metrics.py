@@ -164,3 +164,60 @@ def regime_breakdown(
         "max_drawdown",
     ]
     return pd.DataFrame(rows)[cols].set_index("regime").sort_index()
+
+
+# ------------------------------------------------------------------
+# Incertitude statistique : bootstrap par blocs
+# ------------------------------------------------------------------
+def block_bootstrap_indices(
+    n: int, n_boot: int = 2000, block: int = 21, seed: int = 12345
+) -> np.ndarray:
+    """Indices (n_boot, n) d'un bootstrap circulaire par blocs.
+
+    Les rendements quotidiens ne sont pas indépendants (la volatilité forme des
+    grappes) : on tire des blocs de `block` jours consécutifs plutôt que des
+    jours isolés. Les mêmes indices servent à toutes les stratégies, pour que
+    les comparaisons soient appariées (mêmes jours tirés).
+    """
+    if n <= 0 or block <= 0 or n_boot <= 0:
+        raise ValueError("n, block et n_boot doivent être strictement positifs.")
+    rng = np.random.default_rng(seed)
+    n_blocks = int(np.ceil(n / block))
+    starts = rng.integers(0, n, size=(n_boot, n_blocks))
+    idx = (starts[:, :, None] + np.arange(block)[None, None, :]) % n
+    return idx.reshape(n_boot, -1)[:, :n]
+
+
+def _sharpe_rows(excess: np.ndarray, trading_days: int) -> np.ndarray:
+    sd = excess.std(axis=-1, ddof=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return excess.mean(axis=-1) / sd * np.sqrt(trading_days)
+
+
+def sharpe_difference_ci(
+    excess_a: pd.Series,
+    excess_b: pd.Series,
+    indices: np.ndarray,
+    alpha: float = 0.05,
+    trading_days: int = TRADING_DAYS_PER_YEAR,
+) -> dict[str, float]:
+    """Écart de Sharpe (a - b) et son intervalle de confiance bootstrap.
+
+    `indices` vient de `block_bootstrap_indices(len(excess_a))`. Les deux
+    séries doivent couvrir les mêmes dates. Retourne l'écart observé, les
+    bornes de l'intervalle à 1 - alpha et la part des tirages où a <= b.
+    """
+    a, b = excess_a.align(excess_b, join="inner")
+    if len(a) != indices.shape[1]:
+        raise ValueError("Les indices bootstrap ne correspondent pas à la longueur des séries.")
+    a_v = a.to_numpy(dtype=float)
+    b_v = b.to_numpy(dtype=float)
+    point = float(_sharpe_rows(a_v, trading_days) - _sharpe_rows(b_v, trading_days))
+    diffs = _sharpe_rows(a_v[indices], trading_days) - _sharpe_rows(b_v[indices], trading_days)
+    low, high = np.nanquantile(diffs, [alpha / 2.0, 1.0 - alpha / 2.0])
+    return {
+        "sharpe_diff": point,
+        "sharpe_diff_ci_low": float(low),
+        "sharpe_diff_ci_high": float(high),
+        "share_boot_not_better": float(np.mean(diffs <= 0.0)),
+    }

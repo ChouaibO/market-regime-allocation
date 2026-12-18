@@ -100,12 +100,25 @@ def _solve_regime_weights_from_history(
     Conditionne le rendement excédentaire `Mkt-RF` à la date t sur le régime
     connu à la clôture de t-1 (`regime_at_prev_close`), ce qui correspond
     exactement au rendement capturé lors de la détention du régime j.
+
+    - "mean_variance" : w_j = mu_j / (gamma * sigma_j^2).
+    - "vol_target" : ciblage de volatilité pur, w_j = vol_target / sigma_j.
+      Seule la variance intervient (bien mieux estimée que la moyenne, qui
+      peut être positive en « crise » à cause des rebonds) et le résultat ne
+      dépend pas de l'ordre des régimes. Un régime trop peu observé reçoit le
+      poids calculé avec la volatilité de tout l'historique.
     """
     aligned = pd.DataFrame(
         {"excess": excess_returns, "regime": regime_at_prev_close}
     ).dropna()
 
     w_out = fallback_weights.copy()
+    if method == "vol_target" and len(aligned) > 1:
+        all_var = float(aligned["excess"].var(ddof=1))
+        if all_var > 1e-12:
+            base = vol_target / np.sqrt(all_var * 252.0)
+            w_out = np.full(k, float(np.clip(base, min_weight, max_weight)))
+
     for j in range(k):
         grp = aligned.loc[aligned["regime"] == j, "excess"]
         if len(grp) < min_obs:
@@ -119,10 +132,7 @@ def _solve_regime_weights_from_history(
             # w* = mu / (gamma * sigma^2) (invariant à l'annualisation)
             w_j = mu_daily / (risk_aversion * var_daily)
         elif method == "vol_target":
-            ann_vol = np.sqrt(var_daily * 252.0)
-            w_j = vol_target / ann_vol if ann_vol > 0 else min_weight
-            if mu_daily <= 0:
-                w_j = min(w_j, fallback_weights[j])
+            w_j = vol_target / np.sqrt(var_daily * 252.0)
         else:
             raise ValueError(f"Méthode inconnue : {method}")
 

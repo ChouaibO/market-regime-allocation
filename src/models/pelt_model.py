@@ -25,8 +25,10 @@ from sklearn.preprocessing import StandardScaler
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from src.data.features import HMM_FEATURES as FEATURES
 from src.models.Common import (
     ROOT,
+    load_model_selection,
     chronological_split,
     evaluate_detection,
     load_synthetic,
@@ -36,7 +38,6 @@ from src.models.Common import (
 
 DATA_DIR = ROOT / "data" / "processed" / "gmm"
 OUT_DIR = ROOT / "models" / "pelt"
-FEATURES = ["Mkt-RF", "SMB", "HML", "Yield_Slope", "Vol_21d"]
 
 
 def causal_pelt_segment_volatility(
@@ -172,10 +173,12 @@ def run_real_data(pen: float = 4.0, window: int = 252, step: int = 5, n_regimes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Détection causale de ruptures PELT.")
     parser.add_argument("--pen-synth", type=float, default=1.5)
-    parser.add_argument("--pen-real", type=float, default=4.0)
+    parser.add_argument("--pen-real", type=float, default=None,
+                        help="Par défaut : pénalité choisie sur la validation (models/model_selection.json), sinon 4.0.")
     parser.add_argument("--window", type=int, default=252)
     parser.add_argument("--step", type=int, default=5)
     args = parser.parse_args()
 
     run_synthetic_validation(pen=args.pen_synth)
-    run_real_data(pen=args.pen_real, window=args.window, step=args.step)
+    pen_real = args.pen_real or load_model_selection("PELT").get("pen", 4.0)
+    run_real_data(pen=pen_real, window=args.window, step=args.step)

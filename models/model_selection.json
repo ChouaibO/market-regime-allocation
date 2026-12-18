@@ -1,0 +1,27 @@
+{
+  "KMEANS": {
+    "k": 2,
+    "window": null,
+    "refit_every": 126
+  },
+  "GMM": {
+    "k": 3,
+    "window": null,
+    "refit_every": 252
+  },
+  "HMM": {
+    "k": 2,
+    "window": 2520,
+    "refit_every": 126
+  },
+  "PELT": {
+    "pen": 2.0
+  },
+  "_protocol": {
+    "data": "train pour l'estimation, validation pour le choix ; test jamais chargé",
+    "k_rule": "rang moyen : silhouette (max), Davies-Bouldin (min), QLIKE (min), log-vraisemblance de validation (max, GMM/HMM) ; k parmi 2-4",
+    "window_rule": "QLIKE de validation minimale ; fenêtre glissante = 2520 jours",
+    "pelt_rule": "QLIKE de validation minimale",
+    "quick": false
+  }
+}

@@ -1,0 +1,37 @@
+model,split,vol_by_regime_pct,monotone
+GMM_2,train,13.0 < 29.1,True
+GMM_3,train,11.1 < 18.6 < 34.3,True
+GMM_4,train,10.8 < 16.3 < 24.5 < 41.9,True
+HMM_2,train,12.2 < 26.8,True
+HMM_3,train,10.8 < 16.0 < 31.9,True
+HMM_4,train,9.9 < 12.3 < 16.6 < 32.2,True
+KMEANS_2,train,13.9 < 34.0,True
+KMEANS_3,train,12.8 < 20.1 < 38.1,True
+KMEANS_4,train,12.3 < 20.5 < 25.4 < 59.1,True
+VOLTHRESH_3,train,10.2 < 13.5 < 25.5,True
+PELT_3,train,13.1 < 27.2 < 55.3,True
+ANOMALY_2,train,13.3 < 26.1,True
+GMM_2,validation,12.4 < 19.4,True
+GMM_3,validation,10.8 < 16.8 < 16.3,False
+GMM_4,validation,10.9 < 16.0 < 17.8 < 7.3,False
+HMM_2,validation,11.6 < 20.1,True
+HMM_3,validation,10.5 < 15.4 < 20.5,True
+HMM_4,validation,10.3 < 14.0 < 18.5 < 21.0,True
+KMEANS_2,validation,12.7 < 25.9,True
+KMEANS_3,validation,12.3 < 18.6,True
+KMEANS_4,validation,11.6 < 19.6 < 17.3,False
+VOLTHRESH_3,validation,10.1 < 12.4 < 19.0,True
+PELT_3,validation,12.2 < 18.9,True
+ANOMALY_2,validation,12.0 < 17.6,True
+GMM_2,test,14.4 < 30.8,True
+GMM_3,test,12.4 < 19.5 < 38.2,True
+GMM_4,test,12.6 < 16.1 < 24.5 < 45.8,True
+HMM_2,test,12.6 < 27.3,True
+HMM_3,test,12.5 < 16.3 < 32.0,True
+HMM_4,test,12.5 < 12.7 < 20.2 < 36.9,True
+KMEANS_2,test,14.3 < 29.5,True
+KMEANS_3,test,13.2 < 22.6 < 65.2,True
+KMEANS_4,test,13.5 < 30.6 < 21.4 < 77.1,False
+VOLTHRESH_3,test,12.3 < 13.0 < 28.1,True
+PELT_3,test,14.6 < 28.2 < 53.0,True
+ANOMALY_2,test,14.9 < 24.9,True

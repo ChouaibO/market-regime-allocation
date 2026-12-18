@@ -22,6 +22,7 @@ from src.models.Common import (
     chronological_split,
     evaluate_detection,
     load_synthetic,
+    realized_vol_order,
     regime_durations,
     to_regime_frame,
 )
@@ -74,6 +75,36 @@ def kmeans_regimes(feats_train, feats_all, vol_col, n_regimes=3, seed=42):
     labels = rank[km.predict(scaler.transform(feats_all))]
     proba = np.eye(n_regimes)[labels]
     return to_regime_frame(proba, feats_all.index)
+
+
+def fit_sorted_kmeans(feats, returns, n_regimes=3, seed=42):
+    """K-means (normalisation comprise) estimé sur `feats`, clusters triés par
+    volatilité réalisée du lendemain (`realized_vol_order`).
+    Retourne (scaler, km, rank) : rank[cluster] = numéro de régime."""
+    scaler = StandardScaler().fit(feats)
+    km = KMeans(n_clusters=n_regimes, n_init=10, random_state=seed)
+    km.fit(scaler.transform(feats))
+    order = realized_vol_order(np.eye(n_regimes)[km.labels_], returns)
+    rank = np.empty(n_regimes, dtype=int)
+    rank[order] = np.arange(n_regimes)
+    return scaler, km, rank
+
+
+def walk_forward_kmeans(feats, returns, n_regimes, initial_train, refit_every=126,
+                        window=None, seed=42):
+    """K-means ré-estimé tous les `refit_every` jours sur le passé strict :
+    feats[:t0] (fenêtre expansive) ou feats[t0-window:t0] (glissante).
+    Retourne les régimes (n,) ; -1 avant `initial_train`."""
+    feats = pd.DataFrame(feats)
+    returns = np.asarray(returns, dtype=float)
+    n = len(feats)
+    labels = np.full(n, -1, dtype=int)
+    for t0 in range(initial_train, n, refit_every):
+        t1 = min(t0 + refit_every, n)
+        start = 0 if window is None else max(0, t0 - window)
+        scaler, km, rank = fit_sorted_kmeans(feats.iloc[start:t0], returns[start:t0], n_regimes, seed)
+        labels[t0:t1] = rank[km.predict(scaler.transform(feats.iloc[t0:t1]))]
+    return labels
 
 
 # ------------------------------------------------------------------

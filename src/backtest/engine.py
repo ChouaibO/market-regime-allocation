@@ -41,6 +41,7 @@ def run_backtest(
     min_weight: float = 0.0,
     max_weight: float = 1.0,
     trading_days: int = TRADING_DAYS_PER_YEAR,
+    execution_lag: int = 1,
 ) -> BacktestResult:
     """Exécute un backtest journalier strictement causal entre actions et actif sans risque.
 
@@ -58,6 +59,11 @@ def run_backtest(
         rebalancement (0.0 = rebalancement à chaque date autorisée).
     rebalance_freq : "daily" ou "monthly" (rebalancement uniquement le 1er jour de
         bourse du mois en mode "monthly", utile pour un 60/40 statique mensuel).
+    execution_lag : nombre de séances entre la décision et le rendement capturé.
+        1 (défaut) : décision à la clôture de t, exécutée à ce même cours de
+        clôture, rendement de t+1. C'est légèrement optimiste, car le cours qui
+        sert à calculer le régime sert aussi à l'exécution. 2 : exécution à la
+        clôture suivante (test de robustesse).
     """
     if "Mkt-RF" not in returns_df.columns or "RF" not in returns_df.columns:
         raise ValueError("returns_df doit contenir les colonnes 'Mkt-RF' et 'RF'.")
@@ -65,6 +71,8 @@ def run_backtest(
         raise ValueError("rebalance_freq doit être 'daily' ou 'monthly'.")
     if cost_bps < 0:
         raise ValueError("cost_bps doit être positif ou nul.")
+    if not isinstance(execution_lag, (int, np.integer)) or execution_lag < 1:
+        raise ValueError("execution_lag doit être un entier >= 1.")
 
     df = returns_df[["Mkt-RF", "RF"]].sort_index().copy()
     w_decision = (
@@ -73,11 +81,11 @@ def run_backtest(
         .clip(lower=min_weight, upper=max_weight)
     )
 
-    # Anti-fuite : la décision à la clôture de t-1 s'applique au rendement de t.
+    # Anti-fuite : la décision à la clôture de t-lag s'applique au rendement de t.
     # Le backtest couvre la période entre la première et la dernière décision
     # disponibles. Une date sans décision à l'intérieur de cette période n'est
     # pas retirée (son rendement compte) : la position dérivée est conservée.
-    w_shifted = w_decision.shift(1)
+    w_shifted = w_decision.shift(execution_lag)
     first_valid = w_shifted.first_valid_index()
     last_valid = w_shifted.last_valid_index()
     if first_valid is None:

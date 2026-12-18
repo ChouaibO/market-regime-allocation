@@ -7,6 +7,13 @@ ROOT = Path(__file__).resolve().parents[2]
 INPUT_FILE = ROOT / "data" / "processed" / "market_dataset_daily.csv"
 OUTPUT_DIR = ROOT / "data" / "processed"
 
+# Bornes de l'échantillon. La date de fin est figée pour que les résultats ne
+# changent pas à chaque téléchargement (Fama-French et FRED ajoutent des
+# données chaque mois, ce qui déplaçait les frontières train / validation /
+# test). Mettre END_DATE = None pour utiliser toutes les données disponibles.
+START_DATE = "1981-09-01"
+END_DATE = "2026-10-30"
+
 
 def build_datasets():
 
@@ -32,7 +39,12 @@ def build_datasets():
     # Dataset 2 : macro-financier
     # --------------------------------------
 
-    macro = df.loc["1981-09-01":].copy()
+    macro = df.loc[START_DATE:END_DATE].copy()
+    if END_DATE is not None and macro.index.max() < pd.Timestamp(END_DATE):
+        print(
+            f"Attention : les données s'arrêtent le {macro.index.max().date()}, "
+            f"avant END_DATE={END_DATE}. Les frontières des ensembles changent."
+        )
 
     # Remplissage uniquement vers l'avant
     macro[["DGS10", "DGS3MO"]] = (

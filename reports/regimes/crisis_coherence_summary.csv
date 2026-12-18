@@ -1,55 +1,121 @@
 model,split,crisis,n_days,n_states,crisis_regime_pct,stress_or_crisis_pct
-GMM_2,train,2008 GFC (sept.-déc.),85,2,97.6,97.6
-GMM_2,train,2011 Dette/US (août-oct.),65,2,96.9,96.9
-GMM_3,train,2008 GFC (sept.-déc.),85,3,97.6,97.6
-GMM_3,train,2011 Dette/US (août-oct.),65,3,96.9,96.9
-GMM_4,train,2008 GFC (sept.-déc.),85,4,90.6,100.0
-GMM_4,train,2011 Dette/US (août-oct.),65,4,52.3,96.9
-HMM_2,train,2008 GFC (sept.-déc.),85,2,100.0,100.0
-HMM_2,train,2011 Dette/US (août-oct.),65,2,98.5,98.5
-HMM_3,train,2008 GFC (sept.-déc.),85,3,100.0,100.0
-HMM_3,train,2011 Dette/US (août-oct.),65,3,95.4,95.4
-HMM_4,train,2008 GFC (sept.-déc.),85,4,97.6,100.0
-HMM_4,train,2011 Dette/US (août-oct.),65,4,95.4,100.0
-KMEANS_3,train,2008 GFC (sept.-déc.),85,3,96.5,100.0
-KMEANS_3,train,2011 Dette/US (août-oct.),65,3,87.7,95.4
-VOLTHRESH_3,train,2008 GFC (sept.-déc.),85,3,100.0,100.0
-VOLTHRESH_3,train,2011 Dette/US (août-oct.),65,3,100.0,100.0
-PELT_3,train,2008 GFC (sept.-déc.),85,3,63.5,100.0
-PELT_3,train,2011 Dette/US (août-oct.),65,3,18.5,87.7
-GMM_2,validation,2015-2016 Selloff,125,2,49.6,49.6
-GMM_2,validation,T4 2018 Selloff,63,2,63.5,63.5
-GMM_3,validation,2015-2016 Selloff,125,3,47.2,60.0
-GMM_3,validation,T4 2018 Selloff,63,3,60.3,100.0
-GMM_4,validation,2015-2016 Selloff,125,4,0.0,84.0
-GMM_4,validation,T4 2018 Selloff,63,4,0.0,100.0
-HMM_2,validation,2015-2016 Selloff,125,2,74.4,74.4
-HMM_2,validation,T4 2018 Selloff,63,2,92.1,92.1
-HMM_3,validation,2015-2016 Selloff,125,3,48.0,48.0
-HMM_3,validation,T4 2018 Selloff,63,3,71.4,90.5
-HMM_4,validation,2015-2016 Selloff,125,4,33.6,91.2
-HMM_4,validation,T4 2018 Selloff,63,4,58.7,100.0
-KMEANS_3,validation,2015-2016 Selloff,125,3,12.0,88.8
-KMEANS_3,validation,T4 2018 Selloff,63,3,34.9,34.9
-VOLTHRESH_3,validation,2015-2016 Selloff,125,3,71.2,100.0
-VOLTHRESH_3,validation,T4 2018 Selloff,63,3,82.5,88.9
-PELT_3,validation,2015-2016 Selloff,125,3,0.0,40.0
-PELT_3,validation,T4 2018 Selloff,63,3,0.0,61.9
-HMM_2,test,2020 COVID Crash,50,2,96.0,96.0
-HMM_2,test,2022 Marché baissier,251,2,100.0,100.0
-HMM_3,test,2020 COVID Crash,50,3,94.0,100.0
-HMM_3,test,2022 Marché baissier,251,3,91.2,100.0
-HMM_4,test,2020 COVID Crash,50,4,94.0,100.0
-HMM_4,test,2022 Marché baissier,251,4,69.7,100.0
-KMEANS_3,test,2020 COVID Crash,50,3,78.0,78.0
-KMEANS_3,test,2022 Marché baissier,251,3,81.3,81.3
-VOLTHRESH_3,test,2020 COVID Crash,50,3,96.0,100.0
-VOLTHRESH_3,test,2022 Marché baissier,251,3,99.2,100.0
-PELT_3,test,2020 COVID Crash,50,3,70.0,80.0
-PELT_3,test,2022 Marché baissier,251,3,0.0,86.5
-GMM_2,test,2020 COVID Crash,50,2,96.0,96.0
-GMM_2,test,2022 Marché baissier,251,2,84.9,84.9
-GMM_3,test,2020 COVID Crash,50,3,96.0,100.0
-GMM_3,test,2022 Marché baissier,251,3,84.5,99.2
-GMM_4,test,2020 COVID Crash,50,4,60.0,100.0
-GMM_4,test,2022 Marché baissier,251,4,2.8,100.0
+GMM_2,train,1987 Krach d'octobre,64,2,82.8,82.8
+GMM_2,train,2001 Attentats / bulle internet,38,2,81.6,81.6
+GMM_2,train,2002 Marché baissier,107,2,89.7,89.7
+GMM_2,train,2008 Crise financière,146,2,99.3,99.3
+GMM_2,train,2010 Flash crash / dette européenne,63,2,81.0,81.0
+GMM_2,train,2011 Dette américaine,65,2,96.9,96.9
+GMM_3,train,1987 Krach d'octobre,64,3,45.3,95.3
+GMM_3,train,2001 Attentats / bulle internet,38,3,55.3,100.0
+GMM_3,train,2002 Marché baissier,107,3,60.7,100.0
+GMM_3,train,2008 Crise financière,146,3,93.2,100.0
+GMM_3,train,2010 Flash crash / dette européenne,63,3,27.0,100.0
+GMM_3,train,2011 Dette américaine,65,3,72.3,100.0
+GMM_4,train,1987 Krach d'octobre,64,4,40.6,100.0
+GMM_4,train,2001 Attentats / bulle internet,38,4,5.3,100.0
+GMM_4,train,2002 Marché baissier,107,4,33.6,100.0
+GMM_4,train,2008 Crise financière,146,4,88.4,100.0
+GMM_4,train,2010 Flash crash / dette européenne,63,4,17.5,100.0
+GMM_4,train,2011 Dette américaine,65,4,35.4,100.0
+HMM_2,train,1987 Krach d'octobre,64,2,85.9,85.9
+HMM_2,train,2001 Attentats / bulle internet,38,2,86.8,86.8
+HMM_2,train,2002 Marché baissier,107,2,100.0,100.0
+HMM_2,train,2008 Crise financière,146,2,100.0,100.0
+HMM_2,train,2010 Flash crash / dette européenne,63,2,100.0,100.0
+HMM_2,train,2011 Dette américaine,65,2,98.5,98.5
+HMM_3,train,1987 Krach d'octobre,64,3,82.8,100.0
+HMM_3,train,2001 Attentats / bulle internet,38,3,68.4,100.0
+HMM_3,train,2002 Marché baissier,107,3,82.2,100.0
+HMM_3,train,2008 Crise financière,146,3,99.3,100.0
+HMM_3,train,2010 Flash crash / dette européenne,63,3,95.2,100.0
+HMM_3,train,2011 Dette américaine,65,3,95.4,100.0
+HMM_4,train,1987 Krach d'octobre,64,4,82.8,100.0
+HMM_4,train,2001 Attentats / bulle internet,38,4,68.4,100.0
+HMM_4,train,2002 Marché baissier,107,4,79.4,100.0
+HMM_4,train,2008 Crise financière,146,4,98.6,100.0
+HMM_4,train,2010 Flash crash / dette européenne,63,4,93.7,100.0
+HMM_4,train,2011 Dette américaine,65,4,95.4,100.0
+KMEANS_2,train,1987 Krach d'octobre,64,2,79.7,79.7
+KMEANS_2,train,2001 Attentats / bulle internet,38,2,52.6,52.6
+KMEANS_2,train,2002 Marché baissier,107,2,58.9,58.9
+KMEANS_2,train,2008 Crise financière,146,2,100.0,100.0
+KMEANS_2,train,2010 Flash crash / dette européenne,63,2,44.4,44.4
+KMEANS_2,train,2011 Dette américaine,65,2,89.2,89.2
+KMEANS_3,train,1987 Krach d'octobre,64,3,57.8,92.2
+KMEANS_3,train,2001 Attentats / bulle internet,38,3,0.0,68.4
+KMEANS_3,train,2002 Marché baissier,107,3,31.8,97.2
+KMEANS_3,train,2008 Crise financière,146,3,92.5,100.0
+KMEANS_3,train,2010 Flash crash / dette européenne,63,3,6.3,69.8
+KMEANS_3,train,2011 Dette américaine,65,3,63.1,92.3
+KMEANS_4,train,1987 Krach d'octobre,64,4,35.9,95.3
+KMEANS_4,train,2001 Attentats / bulle internet,38,4,0.0,73.7
+KMEANS_4,train,2002 Marché baissier,107,4,0.0,100.0
+KMEANS_4,train,2008 Crise financière,146,4,37.0,100.0
+KMEANS_4,train,2010 Flash crash / dette européenne,63,4,0.0,81.0
+KMEANS_4,train,2011 Dette américaine,65,4,0.0,98.5
+VOLTHRESH_3,train,1987 Krach d'octobre,64,3,95.3,100.0
+VOLTHRESH_3,train,2001 Attentats / bulle internet,38,3,94.7,100.0
+VOLTHRESH_3,train,2002 Marché baissier,107,3,98.1,100.0
+VOLTHRESH_3,train,2008 Crise financière,146,3,100.0,100.0
+VOLTHRESH_3,train,2010 Flash crash / dette européenne,63,3,100.0,100.0
+VOLTHRESH_3,train,2011 Dette américaine,65,3,100.0,100.0
+PELT_3,train,1987 Krach d'octobre,64,3,64.1,82.8
+PELT_3,train,2001 Attentats / bulle internet,38,3,0.0,73.7
+PELT_3,train,2002 Marché baissier,107,3,0.0,96.3
+PELT_3,train,2008 Crise financière,146,3,45.2,100.0
+PELT_3,train,2010 Flash crash / dette européenne,63,3,0.0,87.3
+PELT_3,train,2011 Dette américaine,65,3,16.9,95.4
+ANOMALY_2,train,1987 Krach d'octobre,64,2,81.2,81.2
+ANOMALY_2,train,2001 Attentats / bulle internet,38,2,76.3,76.3
+ANOMALY_2,train,2002 Marché baissier,107,2,81.3,81.3
+ANOMALY_2,train,2008 Crise financière,146,2,97.9,97.9
+ANOMALY_2,train,2010 Flash crash / dette européenne,63,2,73.0,73.0
+ANOMALY_2,train,2011 Dette américaine,65,2,96.9,96.9
+GMM_2,validation,2015-2016 Chine / pétrole,125,2,36.8,36.8
+GMM_2,validation,T4 2018,63,2,49.2,49.2
+GMM_3,validation,2015-2016 Chine / pétrole,125,3,10.4,79.2
+GMM_3,validation,T4 2018,63,3,6.3,88.9
+GMM_4,validation,2015-2016 Chine / pétrole,125,4,0.0,81.6
+GMM_4,validation,T4 2018,63,4,0.0,88.9
+HMM_2,validation,2015-2016 Chine / pétrole,125,2,44.0,44.0
+HMM_2,validation,T4 2018,63,2,77.8,77.8
+HMM_3,validation,2015-2016 Chine / pétrole,125,3,36.8,92.0
+HMM_3,validation,T4 2018,63,3,30.2,88.9
+HMM_4,validation,2015-2016 Chine / pétrole,125,4,0.8,88.8
+HMM_4,validation,T4 2018,63,4,28.6,88.9
+KMEANS_2,validation,2015-2016 Chine / pétrole,125,2,13.6,13.6
+KMEANS_2,validation,T4 2018,63,2,41.3,41.3
+KMEANS_3,validation,2015-2016 Chine / pétrole,125,3,0.0,44.8
+KMEANS_3,validation,T4 2018,63,3,0.0,85.7
+KMEANS_4,validation,2015-2016 Chine / pétrole,125,4,0.0,50.4
+KMEANS_4,validation,T4 2018,63,4,0.0,87.3
+VOLTHRESH_3,validation,2015-2016 Chine / pétrole,125,3,71.2,100.0
+VOLTHRESH_3,validation,T4 2018,63,3,82.5,88.9
+PELT_3,validation,2015-2016 Chine / pétrole,125,3,0.0,42.4
+PELT_3,validation,T4 2018,63,3,0.0,68.3
+ANOMALY_2,validation,2015-2016 Chine / pétrole,125,2,44.0,44.0
+ANOMALY_2,validation,T4 2018,63,2,65.1,65.1
+GMM_2,test,2020 Covid,50,2,94.0,94.0
+GMM_2,test,2022 Marché baissier,209,2,84.7,84.7
+GMM_3,test,2020 Covid,50,3,82.0,96.0
+GMM_3,test,2022 Marché baissier,209,3,35.9,100.0
+GMM_4,test,2020 Covid,50,4,80.0,98.0
+GMM_4,test,2022 Marché baissier,209,4,10.5,100.0
+HMM_2,test,2020 Covid,50,2,100.0,100.0
+HMM_2,test,2022 Marché baissier,209,2,99.5,99.5
+HMM_3,test,2020 Covid,50,3,94.0,100.0
+HMM_3,test,2022 Marché baissier,209,3,83.3,100.0
+HMM_4,test,2020 Covid,50,4,94.0,100.0
+HMM_4,test,2022 Marché baissier,209,4,53.1,100.0
+KMEANS_2,test,2020 Covid,50,2,82.0,82.0
+KMEANS_2,test,2022 Marché baissier,209,2,94.7,94.7
+KMEANS_3,test,2020 Covid,50,3,50.0,90.0
+KMEANS_3,test,2022 Marché baissier,209,3,0.0,100.0
+KMEANS_4,test,2020 Covid,50,4,50.0,90.0
+KMEANS_4,test,2022 Marché baissier,209,4,0.0,100.0
+VOLTHRESH_3,test,2020 Covid,50,3,96.0,100.0
+VOLTHRESH_3,test,2022 Marché baissier,209,3,99.0,100.0
+PELT_3,test,2020 Covid,50,3,70.0,92.0
+PELT_3,test,2022 Marché baissier,209,3,0.0,86.6
+ANOMALY_2,test,2020 Covid,50,2,96.0,96.0
+ANOMALY_2,test,2022 Marché baissier,209,2,79.4,79.4

@@ -3,68 +3,90 @@ glissantes) aux données réelles Fama-French + FRED.
 
 Aucune fuite de données :
   - Fenêtres glissantes strictement arrière (trailing, `window=21` jours).
-  - Seuils quantiles, normalisation et centres K-means estimés sur TRAIN uniquement.
+  - Seuil de volatilité : quantiles estimés sur TRAIN uniquement.
+  - K-means (k = 2, 3, 4) : TRAIN = modèle estimé sur le train ; VALIDATION
+    et TEST = ré-estimation walk-forward sur le passé (fenêtre et fréquence
+    choisies sur la validation par model_selection.py), clusters triés par
+    volatilité réalisée du lendemain.
   - Sorties sauvegardées au format commun dans `models/clustering/`.
 """
 
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.models.Clustering import (
-    kmeans_regimes,
+    fit_sorted_kmeans,
     rolling_features,
     volatility_threshold,
+    walk_forward_kmeans,
 )
-from src.models.Common import ROOT, regime_durations
+from src.models.Common import ROOT, load_model_selection, regime_durations, to_regime_frame
 
 SPLITS_DIR = ROOT / "data" / "processed" / "splits"
 OUT_DIR = ROOT / "models" / "clustering"
 
-COLUMNS = ["Mkt-RF", "SMB", "HML", "Yield_Slope"]
+# Variation quotidienne de la pente plutôt que son niveau : sur 21 jours, sa
+# moyenne mesure le mouvement de la pente et son écart-type sa volatilité.
+# Le niveau, qui dérive sur des décennies, décalait les régimes du test.
+COLUMNS = ["Mkt-RF", "SMB", "HML", "Slope_Chg_1d"]
 VOL_COL = "Mkt-RF_std"
+K_MODELS = (2, 3, 4)
 
 
-def main(window: int = 21, n_regimes: int = 3) -> None:
+def save(tag: str, frames: dict[str, pd.DataFrame]) -> None:
+    for split, frame in frames.items():
+        frame.to_csv(OUT_DIR / f"{split}_regimes_{tag}.csv")
+    print(
+        f"{tag:14s} | durées moy. train={regime_durations(frames['train']['regime'])} "
+        f"| val={regime_durations(frames['validation']['regime'])} "
+        f"| test={regime_durations(frames['test']['regime'])}"
+    )
+
+
+def main(window: int = 21, n_regimes_thr: int = 3) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    train_raw = pd.read_csv(SPLITS_DIR / "train_raw.csv", index_col=0, parse_dates=True)
-    val_raw = pd.read_csv(SPLITS_DIR / "validation_raw.csv", index_col=0, parse_dates=True)
-    test_raw = pd.read_csv(SPLITS_DIR / "test_raw.csv", index_col=0, parse_dates=True)
-
-    full = pd.concat([train_raw, val_raw, test_raw]).sort_index()
+    raw = {
+        s: pd.read_csv(SPLITS_DIR / f"{s}_raw.csv", index_col=0, parse_dates=True)
+        for s in ("train", "validation", "test")
+    }
+    full = pd.concat(raw.values()).sort_index()
+    full["Slope_Chg_1d"] = full["Yield_Slope"].diff()
     feats_all = rolling_features(full, COLUMNS, window=window)
+    returns = full["Mkt-RF"].reindex(feats_all.index).to_numpy()
 
-    feats_train = feats_all.loc[feats_all.index <= train_raw.index[-1]]
-    feats_val = feats_all.loc[(feats_all.index >= val_raw.index[0]) & (feats_all.index <= val_raw.index[-1])]
-    feats_test = feats_all.loc[feats_all.index >= test_raw.index[0]]
+    idx = {
+        "train": feats_all.index[feats_all.index <= raw["train"].index[-1]],
+        "validation": feats_all.index[(feats_all.index >= raw["validation"].index[0])
+                                      & (feats_all.index <= raw["validation"].index[-1])],
+        "test": feats_all.index[feats_all.index >= raw["test"].index[0]],
+    }
+    n_train = len(idx["train"])
 
-    # 1. Baseline Seuil de volatilité (calibré sur train)
-    thr_train = volatility_threshold(feats_train[VOL_COL], feats_train[VOL_COL], n_regimes=n_regimes)
-    thr_val = volatility_threshold(feats_train[VOL_COL], feats_val[VOL_COL], n_regimes=n_regimes)
-    thr_test = volatility_threshold(feats_train[VOL_COL], feats_test[VOL_COL], n_regimes=n_regimes)
+    # 1. Seuil de volatilité (calibré sur train)
+    thr = {s: volatility_threshold(feats_all.loc[idx["train"], VOL_COL], feats_all.loc[i, VOL_COL],
+                                   n_regimes=n_regimes_thr) for s, i in idx.items()}
+    save(f"volthresh_{n_regimes_thr}", thr)
 
-    # 2. Baseline K-means sur fenêtres glissantes (calibré sur train)
-    km_train = kmeans_regimes(feats_train, feats_train, VOL_COL, n_regimes=n_regimes)
-    km_val = kmeans_regimes(feats_train, feats_val, VOL_COL, n_regimes=n_regimes)
-    km_test = kmeans_regimes(feats_train, feats_test, VOL_COL, n_regimes=n_regimes)
-
-    for tag, tr, va, te in [
-        (f"volthresh_{n_regimes}", thr_train, thr_val, thr_test),
-        (f"kmeans_{n_regimes}", km_train, km_val, km_test),
-    ]:
-        tr.to_csv(OUT_DIR / f"train_regimes_{tag}.csv")
-        va.to_csv(OUT_DIR / f"validation_regimes_{tag}.csv")
-        te.to_csv(OUT_DIR / f"test_regimes_{tag}.csv")
-        print(
-            f"{tag:14s} | durées moy. train={regime_durations(tr['regime'])} "
-            f"| val={regime_durations(va['regime'])} "
-            f"| test={regime_durations(te['regime'])}"
-        )
+    # 2. K-means : train figé, puis walk-forward
+    chosen = load_model_selection("KMEANS")
+    refit = chosen.get("refit_every", 126)
+    win = chosen.get("window")
+    print(f"K-means : fenêtre {'expansive' if win is None else f'glissante {win} j'}, "
+          f"ré-estimation tous les {refit} jours ; k retenu sur la validation : {chosen.get('k', '-')}")
+    for k in K_MODELS:
+        scaler, km, rank = fit_sorted_kmeans(feats_all.loc[idx["train"]], returns[:n_train], k)
+        labels = walk_forward_kmeans(feats_all, returns, k, n_train, refit, win)
+        labels[:n_train] = rank[km.labels_]
+        frames = {s: to_regime_frame(np.eye(k)[labels[feats_all.index.get_indexer(i)]], i)
+                  for s, i in idx.items()}
+        save(f"kmeans_{k}", frames)
 
     print(f"\nSorties clustering sauvegardées dans : {OUT_DIR}")
 

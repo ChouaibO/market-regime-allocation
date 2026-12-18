@@ -1,0 +1,3 @@
+model,split,part_regime_0_pct,part_regime_1_pct,part_regime_2_pct,jours_regime_crise
+PELT_3,validation,86.9,13.1,0.0,0
+PELT_3,test,75.0,21.5,3.5,60

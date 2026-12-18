@@ -1,4 +1,10 @@
 
+"""Analyse détaillée du GMM retenu.
+
+TRAIN : modèle estimé sur le train. VALIDATION : régimes walk-forward écrits
+par gmm_model.py (mêmes régimes que ceux utilisés par le backtest).
+"""
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -6,23 +12,24 @@ import numpy as np
 import joblib
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.data.features import GMM_FEATURES as FEATURES  # noqa: E402
+from src.models.Common import load_model_selection  # noqa: E402
 
 DATA_DIR = ROOT / "data" / "processed" / "gmm"
 MODEL_DIR = ROOT / "models" / "gmm"
 
-# Doit rester identique à FEATURES de src/data/prepare_gmm.py
-# ("DGS10" retiré, volatilité glissante sur 21 jours ajoutée)
-FEATURES = [
-    "Mkt-RF",
-    "SMB",
-    "HML",
-    "Yield_Slope",
-    "Vol_21d"
-]
-
-# Nombre de composantes du meilleur modèle selon le BIC (gmm_model.py)
-comparison = pd.read_csv(MODEL_DIR / "gmm_comparison.csv")
-K = int(comparison.sort_values("BIC_train").iloc[0]["n_components"])
+# Nombre de composantes : celui choisi sur la validation par
+# model_selection.py (même règle que le reste du projet). À défaut, meilleure
+# log-vraisemblance de validation parmi 2 à 4.
+K = load_model_selection("GMM").get("k")
+if K is None:
+    comparison = pd.read_csv(MODEL_DIR / "gmm_comparison.csv")
+    comparison = comparison[comparison["n_components"].between(2, 4)]
+    K = int(comparison.sort_values("validation_log_likelihood", ascending=False).iloc[0]["n_components"])
+print(f"GMM analysé : k = {K} (choisi sur la validation, models/model_selection.json)")
 
 # Chargement des données
 train = pd.read_csv(
@@ -51,10 +58,15 @@ scaler = joblib.load(
 
 # Prédictions et probabilités
 train_labels = gmm.predict(train)
-validation_labels = gmm.predict(validation)
-
 train_proba = gmm.predict_proba(train)
-validation_proba = gmm.predict_proba(validation)
+
+validation_regimes = pd.read_csv(
+    MODEL_DIR / f"validation_regimes_gmm_{K}.csv",
+    index_col=0,
+    parse_dates=True
+).reindex(validation.index)
+validation_labels = validation_regimes["regime"].to_numpy()
+validation_proba = validation_regimes.filter(like="proba_").to_numpy()
 
 # ==================================================
 # 1. MOYENNES DES REGIMES DANS LES UNITES ORIGINALES
@@ -196,12 +208,15 @@ validation_original = pd.read_csv(
     parse_dates=True
 )
 
-# Ajouter les étiquettes aux données originales
+# Ajouter les étiquettes aux données originales (et le rendement du
+# lendemain, celui que l'allocation décidée en t subit en t+1)
 train_analysis = train_original[FEATURES].copy()
 train_analysis["regime"] = train_labels
+train_analysis["Mkt-RF_next"] = train_original["Mkt-RF"].shift(-1)
 
 validation_analysis = validation_original[FEATURES].copy()
 validation_analysis["regime"] = validation_labels
+validation_analysis["Mkt-RF_next"] = validation_original["Mkt-RF"].shift(-1)
 
 # Statistiques par régime
 for name, data in [
@@ -221,11 +236,12 @@ for name, data in [
 # 7. VOLATILITE DU RENDEMENT DU MARCHE PAR REGIME
 # ==================================================
 
-print("\n========== VOLATILITE MKT-RF PAR REGIME ==========")
+print("\n========== VOLATILITE ANNUALISEE DE MKT-RF DU LENDEMAIN PAR REGIME ==========")
 
-volatility = train_analysis.groupby("regime")["Mkt-RF"].std()
-
-print(volatility.sort_values(ascending=False).round(6))
+for name, data in [("TRAIN", train_analysis), ("VALIDATION", validation_analysis)]:
+    volatility = data.groupby("regime")["Mkt-RF_next"].std() * np.sqrt(252)
+    print(f"{name} :")
+    print(volatility.round(4))
 
 # ==================================================
 # 8. MATRICES DE COVARIANCE DES COMPOSANTES
