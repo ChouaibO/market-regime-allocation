@@ -112,8 +112,7 @@ weight = float(weights.iloc[-1])
 age = (date.today() - last_date.date()).days
 st.warning(
     f"Dernières données : {last_date:%d/%m/%Y}, il y a {age} jours. "
-    "Ce n'est pas le régime d'aujourd'hui. Prototype universitaire, "
-    "pas un conseil en investissement."
+    "Ce n'est pas le régime d'aujourd'hui. "
 )
 
 left, mid, right = st.columns(3)
